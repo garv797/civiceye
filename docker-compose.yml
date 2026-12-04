@@ -1,0 +1,55 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: civiceye-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-civiceye}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-civiceye}
+      POSTGRES_DB: ${POSTGRES_DB:-civiceye}
+    ports:
+      - "5433:5432"
+    volumes:
+      - civiceye_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-civiceye} -d ${POSTGRES_DB:-civiceye}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: civiceye-backend
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+psycopg2://${POSTGRES_USER:-civiceye}:${POSTGRES_PASSWORD:-civiceye}@postgres:5432/${POSTGRES_DB:-civiceye}
+      JWT_SECRET: ${JWT_SECRET:-civiceye-dev-secret-change-in-prod}
+      UPLOAD_DIR: /app/uploads
+      STORAGE_BACKEND: local
+      CORS_ORIGINS: '["*"]'
+    ports:
+      - "8001:8000"
+    volumes:
+      - civiceye_uploads:/app/uploads
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_MAPTILER_API_KEY: ${VITE_MAPTILER_API_KEY:-}
+    container_name: civiceye-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:80"
+
+volumes:
+  civiceye_pgdata:
+  civiceye_uploads:
