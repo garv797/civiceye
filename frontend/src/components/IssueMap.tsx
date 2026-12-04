@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
-import 'leaflet.markercluster';
+import { MarkerClusterGroup } from 'leaflet.markercluster';
+import 'leaflet.markercluster/dist/MarkerCluster.Default.css';
 import {
   Crosshair,
   Layers,
@@ -153,19 +154,27 @@ function ClusteredComplaintMarkers({
   onSelectRef.current = onSelectComplaint;
 
   useEffect(() => {
-    const clusterGroup = L.markerClusterGroup({
-      showCoverageOnHover: false,
-      maxClusterRadius: 48,
-      spiderfyOnMaxZoom: true,
-      iconCreateFunction: (cluster) => {
-        const count = cluster.getChildCount();
-        return L.divIcon({
-          html: `<div class="civiceye-cluster-badge">${count}</div>`,
-          className: 'civiceye-cluster-icon',
-          iconSize: L.point(38, 38),
-        });
-      },
-    });
+    if (!map) return;
+
+    let markerGroup: L.LayerGroup;
+    try {
+      markerGroup = new MarkerClusterGroup({
+        showCoverageOnHover: false,
+        maxClusterRadius: 48,
+        spiderfyOnMaxZoom: true,
+        iconCreateFunction: (cluster) => {
+          const count = cluster.getChildCount();
+          return L.divIcon({
+            html: `<div class="civiceye-cluster-badge">${count}</div>`,
+            className: 'civiceye-cluster-icon',
+            iconSize: L.point(38, 38),
+          });
+        },
+      }) as unknown as L.LayerGroup;
+    } catch {
+      // Fallback to standard Leaflet layer group if clustering fails to initialize
+      markerGroup = L.layerGroup();
+    }
 
     complaints.forEach((c) => {
       const catColor = CATEGORY_COLORS[c.category] || '#10b981';
@@ -220,12 +229,12 @@ function ClusteredComplaintMarkers({
       }
 
       marker.bindPopup(popupEl);
-      clusterGroup.addLayer(marker);
+      markerGroup.addLayer(marker);
     });
 
-    map.addLayer(clusterGroup);
+    map.addLayer(markerGroup);
     return () => {
-      map.removeLayer(clusterGroup);
+      map.removeLayer(markerGroup);
     };
   }, [complaints, map]);
 
